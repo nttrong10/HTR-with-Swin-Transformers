@@ -1,6 +1,6 @@
 # HTR-SwinV2
 
-Nhận dạng chữ viết tay (HTR) sử dụng backbone Swin Transformer V2 kết hợp đầu CTC. Mã nguồn trong thư mục này đã được tinh gọn cho đồ án hiện tại, hỗ trợ cấu hình bằng YAML, tăng cường dữ liệu với Albumentations và đánh giá bằng CER/WER.
+Nhận dạng chữ viết tay (HTR) sử dụng backbone Swin Transformer V2 kết hợp đầu CTC.
 
 - Kiến trúc: Swin Transformer (phiên bản V2-style: logit scale, continuous relative positional bias) + head CTC (RNN và nhánh CNN song song khi `head_type='both'`).
 - Cấu hình tập trung trong `config.yaml` (thay đổi bằng file hoặc override qua CLI).
@@ -19,8 +19,6 @@ Nhận dạng chữ viết tay (HTR) sử dụng backbone Swin Transformer V2 k�
 - `saved_models/htrnet_swinv2.pt`: Checkpoint mẫu; có thể dùng để thử nghiệm.
 
 ## Cài đặt
-
-Yêu cầu có sẵn PyTorch phù hợp với CUDA máy bạn (ví dụ CUDA 11.7). Môi trường tham chiếu Python 3.9:
 
 ```bash
 conda create -n htr python=3.9
@@ -110,7 +108,7 @@ python -c "import nltk; nltk.download('punkt')"
 
 ## Tham khảo / Trích dẫn
 
-Mã nguồn được phát triển dựa trên thực hành tốt cho HTR. Nếu bạn sử dụng trong nghiên cứu, vui lòng trích dẫn:
+Mã nguồn được phát triển dựa trên thực hành tốt cho HTR, vui lòng trích dẫn:
 
 ```bibtex
 @inproceedings{retsinas2022best,
@@ -122,4 +120,5 @@ Mã nguồn được phát triển dựa trên thực hành tốt cho HTR. Nếu
   organization={Springer}
 }
 ```
+
 
