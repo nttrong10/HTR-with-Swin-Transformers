@@ -1,25 +1,26 @@
-# HTR-best-practices
+# HTR-SwinV2
 
-Basic HTR concepts/modules to boost performance. Official code for the paper ["Best Practices for a Handwritten Text Recognition system"](https://arxiv.org/abs/2404.11339) - presented in 15th IAPR International Workshop on Document Analysis Systems (DAS 2022).
+Nhận dạng chữ viết tay (HTR) sử dụng backbone Swin Transformer V2 kết hợp đầu CTC. Mã nguồn trong thư mục này đã được tinh gọn cho đồ án hiện tại, hỗ trợ cấu hình bằng YAML, tăng cường dữ liệu với Albumentations và đánh giá bằng CER/WER.
 
+- Kiến trúc: Swin Transformer (phiên bản V2-style: logit scale, continuous relative positional bias) + head CTC (RNN và nhánh CNN song song khi `head_type='both'`).
+- Cấu hình tập trung trong `config.yaml` (thay đổi bằng file hoặc override qua CLI).
+- Đánh giá: CER, WER (NLTK tokenizer hoặc tách theo khoảng trắng).
 
-## Updates 
+## Cấu trúc dự án
 
-05/06/2024: 
+- `models.py`: Định nghĩa Swin Transformer, đầu CTC và mô hình `HTRNet`.
+- `trainer.py`: Huấn luyện (train), lưu checkpoint, đánh giá nhanh.
+- `evaluate.py`: Đánh giá trên tập `val/test` với checkpoint đã huấn luyện.
+- `demo.py`: Suy luận 1 ảnh dòng chữ.
+- `prepare_iam.py`: Chuẩn bị dữ liệu IAM ở mức dòng từ forms + xml.
+- `utils/`: Dataset, tiền xử lý, augment, tính chỉ số.
+- `config.yaml`: Toàn bộ siêu tham số và đường dẫn.
+- `requirements.txt`: Thư viện cần thiết.
+- `saved_models/htrnet_swinv2.pt`: Checkpoint mẫu; có thể dùng để thử nghiệm.
 
-The whole code was reworked towards a more clear framework, that can be easily modified and adapted with new architectures.
+## Cài đặt
 
-Update Highlights:
-- restructured code: configuration file is .yaml for high level configuration of the hyper-parameters.
-- Albumentation package is used for augmentation.
-- using NLTK-based tokenizer for WER. Different groundtruth has different annotation w.r.t. spaces that can change significantly the overall WER metric. For example ascii gt files of IAM have spaces between words and commas, while the original xml gt do not. 
-- better performance than the paper, namely 4.2% CER in the IAM line-level scenario.
-
-
-
-## Installation
-
-You need to have a working version of PyTorch installed. We provide a `requirements.txt` file that can be used to install the necessary dependencies for a Python 3.9 setup with CUDA 11.7:
+Yêu cầu có sẵn PyTorch phù hợp với CUDA máy bạn (ví dụ CUDA 11.7). Môi trường tham chiếu Python 3.9:
 
 ```bash
 conda create -n htr python=3.9
@@ -27,59 +28,89 @@ conda activate htr
 pip install -r requirements.txt
 ```
 
-## Data Preparation
+Lưu ý Windows: đặt thiết bị bằng tham số `device='cuda:0'` (không dùng `CUDA_VISIBLE_DEVICES`). Nếu không có GPU, dùng `device='cpu'`.
 
-This repo contains all the required steps for training and evaluatin on [IAM dataset](https://fki.tic.heia-fr.ch/databases/iam-handwriting-database). To access the data, you can register [here](https://fki.tic.heia-fr.ch/register).
+## Chuẩn bị dữ liệu (IAM)
 
-For the line-level setup, which is currently supported by this repo, you only need to download the form images (3sets: data/formsA-D.tgz, data/formsE-H.tgz, data/formsI-Z.tgz - unzip them into a common folder of images) and the xml groundtruth (data/xml.tgz). All these files can be found in the [official website](https://fki.tic.heia-fr.ch/databases/download-the-iam-handwriting-database) after registration.
+IAM là bộ dữ liệu chữ viết tay tiếng Anh. Đăng ký và tải ở: https://fki.tic.heia-fr.ch/databases/iam-handwriting-database
 
-Then, we can create a line-level instatiation of the dataset through the script:
+Tối thiểu cần:
+- Ảnh forms (3 gói: `formsA-D.tgz`, `formsE-H.tgz`, `formsI-Z.tgz`) giải nén vào cùng thư mục ảnh.
+- Ground-truth `xml.tgz` (giải nén thư mục xml).
+
+Sau đó tạo tập dòng (line-level) bằng script:
+
 ```bash
-python prepare_iam.py $mypath$/IAM/forms/ $mypath$/IAM/xml/ ./data/IAM/splits/ ./data/IAM/processed_lines
+python prepare_iam.py <path_to_forms> <path_to_xml> ./data/IAM/splits/ ./data/IAM/processed_lines
 ```
 
-where $mypath$/IAM is the path where the different IAM files are saved. The splits are provided in the local path ./data. Finally, the last argument is the output folder.
+Trong repo đã có sẵn thư mục `./data/IAM/splits/`. Kết quả sẽ nằm ở `./data/IAM/processed_lines/{train,val,test}` và file `gt.txt` cho từng tập.
 
-Note that IAM provides already segmented lines, but the provided images have masked-out the background at word-level - while there are some lines missing w.r.t. the xml files. To have a more realistic setup, we extract from the initial forms, the requested lines.
+Khi huấn luyện lần đầu, danh sách ký tự (`classes.npy`) sẽ được sinh vào `data.path` (mặc định `./data/IAM/processed_lines`). Nếu bạn dùng checkpoint có sẵn để đánh giá/suy luận, cần đảm bảo `classes.npy` tồn tại trong thư mục dữ liệu này (có thể copy từ `saved_models/classes.npy` sang `./data/IAM/processed_lines/`).
 
-## Training
+## Cấu hình (`config.yaml`)
 
-The training is performed as follows:
+Các khóa quan trọng:
+- `data.path`: đường dẫn thư mục dữ liệu đã xử lý (mặc định `./data/IAM/processed_lines`).
+- `preproc.image_height`, `preproc.image_width`: kích thước ảnh đầu vào (H×W) sau tiền xử lý.
+- `arch.*`: cấu hình kiến trúc SwinV2 + CTC
+  - `img_size`, `in_chans`, `embed_dim`, `depths`, `num_heads`, `window_size`, `mlp_ratio`, `drop_path_rate`
+  - `flattening`: `'maxpool'` (khuyến nghị)
+  - `head_type`: `'both'` để dùng cả nhánh RNN (CTC) và CNN shortcut head
+  - `rnn_type`: `'lstm'` hoặc `'gru'`, `rnn_layers`, `rnn_hidden_size`
+- `train.*`: `lr`, `num_epochs`, `batch_size`, `scheduler` (`cosine`/`mstep`), lưu mỗi `save_every_k_epochs`, AMP, clip grad…
+- `eval.*`: `batch_size`, `wer_mode` (`tokenizer` hoặc `space`).
+- `device`: `cuda:0` hoặc `cpu`.
+
+Tất cả tham số có thể override qua CLI, ví dụ:
+
+```bash
+python trainer.py config.yaml train.lr=1e-3 arch.head_type='both' train.num_epochs=200 device='cuda:0'
+```
+
+## Huấn luyện
+
 ```bash
 python trainer.py config.yaml
 ```
 
-We can define the gpu to run: 
+- Đặt GPU: `python trainer.py config.yaml device='cuda:0'`
+- Ví dụ thay đổi nhanh: `python trainer.py config.yaml train.lr=5e-4 train.batch_size=96`
+- Mô hình và log: lưu vào `./saved_models/` mỗi `save_every_k_epochs`. Checkpoint cuối được đặt tên theo `save` trong `config.yaml` (mặc định `swinv2.pt`).
+
+Trong quá trình huấn luyện, script sẽ in số tham số, loss, một ví dụ giải mã (decode) mẫu ở `val` và chạy đánh giá định kỳ nếu bật.
+
+## Đánh giá
+
+Sử dụng checkpoint có sẵn (`saved_models/htrnet_swinv2.pt`) hoặc checkpoint bạn huấn luyện:
+
 ```bash
-CUDA_VISIBLE_DEVICES=0 python trainer.py config.yaml
-```
-or 
-```bash
-python trainer.py config.yaml device='cuda:0'
-```
-
-We can change the overall setup directly through config.yaml or as extra arguments to the main python command, as this example:
-```bash
-python trainer.py config.yaml train.lr=1e-3 arch.head_type='both' train.num_epochs=800
-```
-
-One of the main elements of this paper, was the introduction of a shortcut head. This is selected in the above command with the head_type='both' option.
-
-
-## Testing
-
-A pre-trained model is provided in saved_models path (htrnet.pt). You can use it, or a re-trained one, to evaluate IAM dataset:
-```bash
-python evaluate.py config.yaml resume=./saved_models//htrnet.pt 
+python evaluate.py config.yaml resume=./saved_models/htrnet_swinv2.pt device='cuda:0'
 ```
 
-Also a single image demo version is available, where an image is selected from the test set:
+Script sẽ báo CER/WER cho `val` và `test` (cấu hình batch-size/wer-mode lấy từ `config.yaml`).
+
+## Suy luận 1 ảnh (demo)
+
 ```bash
-python demo.py config.yaml resume=./saved_models/htrnet.pt ./data/IAM/processed_lines/test/c04-165-05.png
+python demo.py config.yaml resume=./saved_models/htrnet_swinv2.pt ./data/IAM/processed_lines/test/c04-165-05.png
 ```
 
-## Citation
-If you find this work useful, please consider citing:
+Ảnh đầu vào là ảnh dòng chữ (grayscale). Pipeline sẽ nạp `classes.npy` từ `data.path` để giải mã chuỗi.
+
+## Ghi chú
+
+- NLTK sẽ tải gói `punkt` khi lần đầu tính WER theo tokenizer. Nếu máy không có mạng, có thể tải trước:
+
+```bash
+python -c "import nltk; nltk.download('punkt')"
+```
+
+- Trên Windows, nên truyền `device='cuda:0'`/`'cpu'` qua CLI thay vì `CUDA_VISIBLE_DEVICES`.
+
+## Tham khảo / Trích dẫn
+
+Mã nguồn được phát triển dựa trên thực hành tốt cho HTR. Nếu bạn sử dụng trong nghiên cứu, vui lòng trích dẫn:
 
 ```bibtex
 @inproceedings{retsinas2022best,
