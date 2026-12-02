@@ -108,7 +108,7 @@ python -c "import nltk; nltk.download('punkt')"
 
 ## Tham khảo / Trích dẫn
 
-Mã nguồn được phát triển dựa trên thực hành tốt cho HTR, vui lòng trích dẫn:
+Mã nguồn được tham khảo và phát triển dựa trên repo gốc HTR best practice 2022 của Restinas, vui lòng trích dẫn:
 
 ```bibtex
 @inproceedings{retsinas2022best,
